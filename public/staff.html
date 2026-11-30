@@ -64,7 +64,8 @@ label.w{grid-column:1/-1}
 input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:11px;min-height:44px;padding:0 11px;width:100%}
 input.vuoto{border-color:var(--warnl);border-width:2px;background:var(--warn)}
 input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px}
-.azioni{grid-column:1/-1;display:flex;gap:9px;align-items:center;margin-top:3px}
+.azioni{grid-column:1/-1;display:flex;gap:9px;align-items:center;margin-top:3px;
+position:sticky;bottom:0;background:var(--panel);padding:9px 0;z-index:2;box-shadow:0 -12px 14px -8px var(--panel)}
 .sp{flex:1}
 .msg{grid-column:1/-1;margin:0;font-size:13.5px;color:var(--acct);font-weight:500;min-height:1px}
 .note{font-size:13px;color:var(--mute)}
@@ -89,11 +90,21 @@ const S={persone:[],manca:[],capo:null,aperto:null,nuovo:false};
 const RUOLI={staff:'Capo staff',capo:'Capo PR',pr:'PR'};
 const nome=p=>[p.nome,p.cognome].filter(Boolean).join(' ')||'Senza nome';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._);t._=setTimeout(()=>t.classList.remove('on'),2200)};
+// Se la pagina e' rimasta aperta da prima di un aggiornamento, il server la rifiuta.
+// Mettiamo da parte quello che stava salvando, ricarichiamo e lo rimandiamo da soli:
+// chi scrive non deve accorgersi di niente e non perde mai quello che ha scritto.
+const INSOSPESO='happypr-insospeso';
 async function api(met,path,body){
   const r=await fetch('/s/'+TOK+'/api'+path,{method:met,headers:{'content-type':'application/json','x-ver':VER},body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({error:'Risposta non valida'}));
-  if(d&&d.reload){location.reload();throw new Error('Pagina da ricaricare')}
+  if(d&&d.reload){
+    if(met!=='GET'&&body){try{sessionStorage.setItem(INSOSPESO,JSON.stringify({met,path,body}))}catch(_){}}
+    location.reload();throw new Error('Aggiorno la pagina…')}
   if(!r.ok)throw new Error(d.error||'Errore');return d}
+async function riprova(){
+  let v;try{v=sessionStorage.getItem(INSOSPESO);sessionStorage.removeItem(INSOSPESO)}catch(_){return}
+  if(!v)return;
+  try{const {met,path,body}=JSON.parse(v);await api(met,path,body);await carica();toast('Salvato')}catch(_){toast('Non sono riuscito a salvare: riprova')}}
 const vuoti=p=>S.manca.filter(([k])=>!String(p[k]??'').trim()).map(([,lab])=>lab);
 const sortP=(a,b)=>({staff:0,capo:1,pr:2})[a.ruolo]-({staff:0,capo:1,pr:2})[b.ruolo]||nome(a).localeCompare(nome(b),'it');
 
@@ -161,12 +172,14 @@ function render(){
       ${capo&&!gente.length?'<p class="empty">Nessun PR collegato.</p>':''}</div>`}).join('');
   $('#main').innerHTML=banner()+(S.nuovo?nuovoCard():'')+
     (S.persone.length?blocchi:'<p class="empty">Nessuno ancora: aggiungi il primo PR.</p>');
-  $('#bar').hidden=false;
+  $('#bar').hidden=S.nuovo||!!S.aperto; // mentre si compila, Salva deve restare l'unico pulsante in fondo
   const a=$('.pers.open input');if(a&&S.nuovo)a.focus()}
 
 function leggi(){const g=k=>{const e=$('#f-'+k);return e?e.value.trim():''};
   return {nome:g('nome'),cognome:g('cognome'),nascita:g('nascita'),tel:g('tel'),scuola:g('scuola'),zona:g('zona'),parent:g('parent')||null}}
 
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();const b=$('#salva');if(b)b.click()}});
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-open]');if(!t)return;
   if(t.id==='add'){S.nuovo=true;S.aperto=null;render();scrollTo({top:0,behavior:'smooth'});return}
@@ -193,7 +206,15 @@ async function carica(){
     if(d.ver&&d.ver!==VER){location.reload();return}
     S.capo=d.capo;S.persone=d.persone;S.manca=d.manca;render()}
   catch(er){$('#main').innerHTML=`<div class="banner"><h3>Non riesco ad aprire</h3><p>${esc(er.message)}. Se il link non funziona più, chiedine uno nuovo a Meth.</p></div>`;$('#hp').textContent=''}}
-carica();
+carica().then(riprova);
+// Quando si torna sulla pagina dopo averla lasciata aperta, controlliamo subito la
+// versione: meglio ricaricare ora che in mezzo a un salvataggio.
+let fermaDa=0;
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){fermaDa=Date.now();return}
+  if(Date.now()-fermaDa<60000||document.querySelector('.pers.open input'))return;
+  try{const r=await fetch('/s/'+TOK+'/api',{headers:{'x-ver':VER}});const d=await r.json();
+    if(d&&d.ver&&d.ver!==VER)location.reload();else if(d&&d.persone){S.persone=d.persone;render()}}catch(_){}});
 </script>
 </body>
 </html>
