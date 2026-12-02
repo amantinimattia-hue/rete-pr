@@ -71,5 +71,6 @@ CREATE TABLE IF NOT EXISTS prev_tav (   -- blocco TAVOLI: chi l'ha portato, grup
   ord INTEGER NOT NULL,
   pr TEXT, nome TEXT, posizione TEXT, px REAL, prezzo REAL,
   coppia INTEGER,        -- stesso numero = stesso tavolo diviso fra piu' PR
+  segnato INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (serata_id, ord)
 );
