@@ -322,8 +322,8 @@ async function api(req, env, me, path) {
         env.DB.prepare('INSERT INTO prev_ris (serata_id,ord,nome,prev,reale) VALUES (?,?,?,?,?)')
           .bind(sid, i, txt(r.nome, 80), num(r.prev), num(r.reale))));
       (body.tav || []).slice(0, 200).forEach((r, i) => righe.push(
-        env.DB.prepare('INSERT INTO prev_tav (serata_id,ord,pr,nome,posizione,px,prezzo) VALUES (?,?,?,?,?,?,?)')
-          .bind(sid, i, txt(r.pr, 80), txt(r.nome, 120), txt(r.posizione, 80), num(r.px), num(r.prezzo))));
+        env.DB.prepare('INSERT INTO prev_tav (serata_id,ord,pr,nome,posizione,px,prezzo,coppia) VALUES (?,?,?,?,?,?,?,?)')
+          .bind(sid, i, txt(r.pr, 80), txt(r.nome, 120), txt(r.posizione, 80), num(r.px), num(r.prezzo), num(r.coppia))));
       await env.DB.batch(righe);
       return json({ ok: true });
     }

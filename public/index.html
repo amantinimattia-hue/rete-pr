@@ -74,6 +74,14 @@ label{display:block;font-size:12.5px;color:var(--mute);font-weight:600}
 label>input,label>select,label>textarea{margin-top:3px;color:var(--ink)}
 .filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto;gap:8px;margin:0 0 8px;align-items:end}
 .fitta{font-size:13.5px}
+.fitta .filtri th{padding:4px 5px;background:var(--bg)}
+.flt{font:inherit;font-size:12.5px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:3px 5px;width:100%;min-width:60px}
+.flt:focus{outline:none;border-color:var(--acc)}
+/* tavolo diviso fra due PR: le righe stanno dentro la stessa cornice */
+.fitta tr.cop td{background:color-mix(in srgb,var(--acc) 7%,transparent);border-left:3px solid var(--ink)}
+.fitta tr.cop td:last-child{border-right:3px solid var(--ink)}
+.fitta tr.cop-su td{border-top:3px solid var(--ink)}
+.fitta tr.cop-giu td{border-bottom:3px solid var(--ink)}
 .fitta th,.fitta td{padding:3px 5px}
 .fitta .cel{width:100%;min-width:52px;font:inherit;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 5px}
 .fitta .cel:hover{border-color:var(--line)}
@@ -82,6 +90,7 @@ label>input,label>select,label>textarea{margin-top:3px;color:var(--ink)}
 .fitta tfoot th{position:sticky;bottom:0;background:var(--panel);font-weight:800;border-top:2px solid var(--line)}
 .x{background:none;border:0;color:var(--grey);font-size:17px;line-height:1;padding:0 5px;cursor:pointer;min-height:0}
 .x:hover{color:var(--acct)}
+.x.on{color:var(--ink)}
 .tbl{max-height:68vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .tbl.s{max-height:380px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -428,36 +437,65 @@ function vPrev(){
     <td class="n"><button class="danger" data-pvx="${x.id}">Elimina</button></td></tr>`}).join('')
    :'<tr><td colspan="7"><p class="empty">Nessuna serata. Creane una, oppure incollaci dentro un foglio.</p></td></tr>'}</tbody></table></div>`}
 
-function pvCalc(){const R=S.prevR||[],T=S.prevT||[];
+// Filtri dei tavoli: una voce per colonna. Le righe nascoste restano al loro posto
+// nei dati (le celle portano il loro indice vero), quindi si continua a scrivere senza rischi.
+const TCOL=[['pr','PR'],['nome','Nome'],['posizione','Posizione'],['px','Px'],['prezzo','Prezzo']];
+const pvFiltro=()=>S.pvF||(S.pvF={});
+const pvPassa=x=>TCOL.every(([k])=>{const f=pvFiltro()[k];if(!f)return true;
+  const v=String(x[k]??'').trim();
+  return k==='nome'?v.toLowerCase().includes(f.toLowerCase()):v===f});
+const pvAttivi=()=>TCOL.filter(([k])=>pvFiltro()[k]).length;
+// Un tavolo diviso fra due PR resta un tavolo solo: nel conteggio le righe
+// con la stessa coppia valgono uno.
+const vuotaT=x=>!(String(x.pr??'').trim()||String(x.nome??'').trim());
+function conta(L){const visti=new Set();let n=0;
+  for(const x of L){if(vuotaT(x))continue;
+    if(x.coppia){if(visti.has(x.coppia))continue;visti.add(x.coppia)}
+    n++}
+  return n}
+// Unisce la riga alla precedente, o la stacca se e' gia' unita.
+function accoppia(i){const T=S.prevT,x=T[i];if(!x)return;
+  if(x.coppia){const g=x.coppia;x.coppia=null;
+    const resto=T.filter(y=>y.coppia===g);
+    if(resto.length===1)resto[0].coppia=null;   // da soli non si e' una coppia
+    return}
+  if(i===0){toast('La prima riga non ha una riga sopra a cui unirsi');return}
+  const sopra=T[i-1];
+  x.coppia=sopra.coppia||(Math.max(0,...T.map(y=>+y.coppia||0))+1);
+  sopra.coppia=x.coppia}
+function pvCalc(){const R=S.prevR||[],T=(S.prevT||[]).filter(pvPassa);
   const sp=R.reduce((a,x)=>a+(+x.prev||0),0),sr2=R.reduce((a,x)=>a+(+x.reale||0),0);
   const perPr={};for(const x of T){const k=(x.pr||'').trim().toUpperCase();if(!k)continue;
     perPr[k]=perPr[k]||{n:0,px:0,inc:0};perPr[k].n++;perPr[k].px+=+x.px||0;perPr[k].inc+=(+x.px||0)*(+x.prezzo||0)}
   const cent=R.filter(x=>+x.prev>0&&+x.reale>0);
-  return {R,T,sp,sr2,sc:sr2-sp,
+  const TT=S.prevT||[];
+  return {R,T,TT,sp,sr2,sc:sr2-sp,
     px:T.reduce((a,x)=>a+(+x.px||0),0), inc:T.reduce((a,x)=>a+(+x.px||0)*(+x.prezzo||0),0),
-    ntav:T.filter(x=>(x.nome||'').trim()||(x.pr||'').trim()).length, perPr,
+    ntav:conta(T), perPr,
+    pxT:TT.reduce((a,x)=>a+(+x.px||0),0), incT:TT.reduce((a,x)=>a+(+x.px||0)*(+x.prezzo||0),0),
+    ntavT:conta(TT), ncop:new Set(TT.filter(x=>x.coppia).map(x=>x.coppia)).size,
     cc:cent.length?Math.round(cent.filter(x=>+x.reale>=+x.prev).length/cent.length*100):null}}
 const pvKpi=c=>`<div class="kpi"><b>${n2(c.sp)}</b><span>previsti</span></div>
     <div class="kpi"><b>${n2(c.sr2)}</b><span>reali</span></div>
     <div class="kpi"><b style="color:${c.sc>=0?'var(--f16)':'var(--acct)'}">${c.sc>0?'+':''}${n2(c.sc)}</b><span>scarto</span></div>
     <div class="kpi"><b>${c.cc==null?'–':c.cc+'%'}</b><span>previsioni centrate</span></div>
-    <div class="kpi"><b>${c.ntav}</b><span>tavoli</span></div>
-    <div class="kpi"><b>${n2(c.px)}</b><span>px stimati</span></div>
-    ${c.inc?`<div class="kpi"><b>${eurP(c.inc)}</b><span>incasso stimato</span></div>`:''}`;
+    <div class="kpi"><b>${c.ntavT}</b><span>tavoli</span></div>
+    <div class="kpi"><b>${n2(c.pxT)}</b><span>px stimati</span></div>
+    ${c.incT?`<div class="kpi"><b>${eurP(c.incT)}</b><span>incasso stimato</span></div>`:''}`;
 // Mentre si scrive nelle celle i conti si rifanno da soli, senza ridisegnare la tabella
 // (altrimenti si perderebbe il punto in cui si sta scrivendo).
 function pvAgg(){const c=pvCalc(),k=$('.kpis');if(!k)return;
   k.innerHTML=pvKpi(c);
   const f1=$('#pvFr'),f2=$('#pvFt');
   if(f1)f1.innerHTML=`<th>Totale</th><th class="n">${n2(c.sp)}</th><th class="n">${n2(c.sr2)}</th><th class="n">${c.sc>0?'+':''}${n2(c.sc)}</th><th></th>`;
-  if(f2)f2.innerHTML=`<th>Totale</th><th>${c.ntav} tavoli</th><th></th><th class="n">${n2(c.px)}</th><th class="n">${c.inc?eurP(c.inc):''}</th><th></th>`;
+  if(f2)f2.innerHTML=`<th>Totale</th><th>${c.ntav} ${c.ntav===1?'tavolo':'tavoli'}</th><th></th><th class="n">${n2(c.px)}</th><th class="n">${c.inc?eurP(c.inc):''}</th><th></th>`;
   document.querySelectorAll('[data-sc]').forEach(e=>{const x=c.R[+e.dataset.sc];if(!x)return;
     const d=(+x.reale||0)-(+x.prev||0);
     e.innerHTML=x.prev||x.reale?`<span style="color:${d>=0?'var(--f16)':'var(--acct)'}">${d>0?'+':''}${n2(d)}</span>`:''})}
 
 function vPrevUna(sr){
   const c=pvCalc(),{R,T,sp,sr2,sc,px,inc,ntav,perPr,cc}=c;
-  const cella=(b,i,k,tipo,ph)=>`<input class="cel" data-b="${b}" data-i="${i}" data-k="${k}" type="${tipo}" ${tipo==='number'?'step="any" inputmode="decimal"':''} value="${esc((b==='r'?R:T)[i][k]??'')}" placeholder="${ph||''}">`;
+  const cella=(b,i,k,tipo,ph)=>`<input class="cel" data-b="${b}" data-i="${i}" data-k="${k}" type="${tipo}" ${tipo==='number'?'step="any" inputmode="decimal"':''} value="${esc((b==='r'?S.prevR:S.prevT)[i][k]??'')}" placeholder="${ph||''}">`;
   return `<div class="top"><div class="sp"><button class="link" id="pvB">‹ Tutte le serate</button>
     <h2 style="margin-top:4px"><input id="pvT" value="${esc(sr.titolo)}" style="font:inherit;border:0;background:none;padding:0;width:auto;min-width:16ch"></h2></div>
     <label style="align-self:flex-end">Data<input id="pvD" type="date" value="${esc(sr.data||'')}"></label>
@@ -474,12 +512,26 @@ function vPrevUna(sr){
       <tr><td colspan="5"><button data-add="r">+ Riga</button></td></tr></tbody>
       <tfoot><tr id="pvFr"><th>Totale</th><th class="n">${n2(sp)}</th><th class="n">${n2(sr2)}</th><th class="n">${sc>0?'+':''}${n2(sc)}</th><th></th></tr></tfoot></table></div></div>
     <div class="card"><h3>Tavoli</h3>
-      <div class="tbl"><table class="fitta"><thead><tr><th>PR</th><th>Nome</th><th>Posizione</th><th class="n">Px</th><th class="n">Prezzo</th><th></th></tr></thead><tbody>
-      ${T.map((x,i)=>`<tr><td>${cella('t',i,'pr','text','PR')}</td><td>${cella('t',i,'nome','text','Gruppo')}</td><td>${cella('t',i,'posizione','text','Sala')}</td>
+      <div class="tbl"><table class="fitta"><thead><tr><th>PR</th><th>Nome</th><th>Posizione</th><th class="n">Px</th><th class="n">Prezzo</th><th></th></tr>
+      <tr class="filtri">${TCOL.map(([k,lab])=>{
+        if(k==='nome')return `<th><input class="flt" data-f="nome" value="${esc(pvFiltro().nome||'')}" placeholder="cerca…"></th>`;
+        const vals=[...new Set((S.prevT||[]).map(x=>String(x[k]??'').trim()).filter(Boolean))]
+          .sort((a,b)=>k==='pr'||k==='posizione'?a.localeCompare(b,'it'):(+a)-(+b));
+        return `<th><select class="flt" data-f="${k}"><option value="">${lab}</option>${
+          vals.map(v=>`<option value="${esc(v)}" ${pvFiltro()[k]===v?'selected':''}>${esc(k==='prezzo'?'€ '+v:v)}</option>`).join('')}</select></th>`}).join('')}
+      <th class="n">${pvAttivi()?`<button class="x" id="pvFz" title="Azzera i filtri">⌫</button>`:''}</th></tr></thead><tbody>
+      ${(S.prevT||[]).map((x,i)=>{if(!pvPassa(x))return '';
+        const L=S.prevT,pr=i>0&&L[i-1].coppia===x.coppia&&x.coppia,po=i<L.length-1&&L[i+1].coppia===x.coppia&&x.coppia;
+        const cl=x.coppia?`cop${pr?'':' cop-su'}${po?'':' cop-giu'}`:'';
+        return `<tr class="${cl}"><td>${cella('t',i,'pr','text','PR')}</td><td>${cella('t',i,'nome','text','Gruppo')}</td><td>${cella('t',i,'posizione','text','Sala')}</td>
         <td>${cella('t',i,'px','number')}</td><td>${cella('t',i,'prezzo','number')}</td>
-        <td class="n"><button class="x" data-del="t:${i}" title="Togli la riga">×</button></td></tr>`).join('')}
+        <td class="n" style="white-space:nowrap"><button class="x${x.coppia?' on':''}" data-cop="${i}" title="${x.coppia?'Stacca: torna un tavolo a sé':'Stesso tavolo della riga sopra'}">⛓</button><button class="x" data-del="t:${i}" title="Togli la riga">×</button></td></tr>`}).join('')}
+      ${pvAttivi()&&!T.length?'<tr><td colspan="6"><p class="empty">Nessun tavolo con questi filtri.</p></td></tr>':''}
       <tr><td colspan="6"><button data-add="t">+ Riga</button></td></tr></tbody>
-      <tfoot><tr id="pvFt"><th>Totale</th><th>${ntav} tavoli</th><th></th><th class="n">${n2(px)}</th><th class="n">${inc?eurP(inc):''}</th><th></th></tr></tfoot></table></div>
+      <tfoot><tr id="pvFt"><th>Totale</th><th>${ntav} ${ntav===1?'tavolo':'tavoli'}</th><th></th><th class="n">${n2(px)}</th><th class="n">${inc?eurP(inc):''}</th><th></th></tr></tfoot></table></div>
+      <p class="sub" style="margin:7px 0 0">${pvAttivi()
+        ?`Stai guardando ${T.length} righe su ${(S.prevT||[]).length}: i totali qui sopra sono quelli filtrati.`
+        :`Con <b>⛓</b> unisci una riga a quella sopra, quando lo stesso tavolo è diviso fra due PR: nel conteggio vale un tavolo solo${c.ncop?`. Ora ${c.ncop===1?'ce n\'è una coppia':'ce ne sono '+c.ncop}`:''}.`}</p>
       ${Object.keys(perPr).length?`<h3 style="margin-top:14px">Tavoli per PR</h3>
       <div class="tbl"><table class="fitta"><thead><tr><th>PR</th><th class="n">Tavoli</th><th class="n">Px stimati</th>${inc?'<th class="n">Incasso stimato</th>':''}</tr></thead><tbody>
       ${Object.entries(perPr).sort((a,b)=>b[1].px-a[1].px||a[0].localeCompare(b[0],'it')).map(([k,v])=>
@@ -651,8 +703,10 @@ document.addEventListener('click',async e=>{const th=e.target.closest('th[data-s
   else if(d.pv){apriPrev(d.pv)}
   else if(d.pvx){if(!t.dataset.c){t.dataset.c=1;t.textContent='Conferma';return}
     t.disabled=true;try{await api('DELETE','/api/prev/'+d.pvx);toast('Serata eliminata');S.prevApri=null;await caricaPrev()}catch(er){toast(er.message);t.disabled=false}}
-  else if(d.add){const b=d.add;if(b==='r')S.prevR.push({nome:'',prev:null,reale:null});else S.prevT.push({pr:'',nome:'',posizione:'',px:null,prezzo:null});render();
+  else if(d.add){const b=d.add;if(b==='r')S.prevR.push({nome:'',prev:null,reale:null});else{S.prevT.push({pr:'',nome:'',posizione:'',px:null,prezzo:null,coppia:null});if(pvAttivi())S.pvF={}}render();
     const c=document.querySelectorAll(`.cel[data-b="${b}"]`);if(c.length)c[c.length-(b==='r'?3:5)].focus()}
+  else if(d.cop){accoppia(+d.cop);render()}
+  else if(t.id==='pvFz'){S.pvF={};render()}
   else if(d.del){const [b,i]=d.del.split(':');const L=b==='r'?S.prevR:S.prevT;L.splice(+i,1);
     if(!L.length)L.push(b==='r'?{nome:'',prev:null,reale:null}:{pr:'',nome:'',posizione:'',px:null,prezzo:null});render()}
   else if(t.id==='pvB'){S.prevApri=null;caricaPrev();render()}
@@ -680,7 +734,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').classLi
 const upd=()=>{$('#tb').innerHTML=righe();const c=$('#cnt');if(c)c.textContent=`${filtrati().length} di ${S.pr.length} persone`};
 document.addEventListener('input',e=>{const id=e.target.id;if(id==='q'){S.q=e.target.value;upd()}});
 // Le celle tengono i valori in memoria: si salva tutto insieme col pulsante Salva.
-document.addEventListener('input',e=>{const c=e.target.closest('.cel');if(!c)return;
+document.addEventListener('input',e=>{const f=e.target.closest('.flt');
+  if(f&&f.dataset.f==='nome'){pvFiltro().nome=f.value;const v=f.value;render();
+    const n=$('.flt[data-f="nome"]');if(n){n.focus();n.setSelectionRange(v.length,v.length)}return}
+  const c=e.target.closest('.cel');if(!c)return;
   const L=c.dataset.b==='r'?S.prevR:S.prevT,k=c.dataset.k,v=c.value;
   L[+c.dataset.i][k]=c.type==='number'?(v===''?null:parseFloat(v.replace(',','.'))):v;pvAgg()});
 // Incollando più celle da un foglio di calcolo, le righe si riempiono da sole.
@@ -697,7 +754,9 @@ document.addEventListener('paste',e=>{const c=e.target.closest&&e.target.closest
       const v=val.trim().replace(/^€\s*/,'');
       L[i][k]=nm?(v===''?null:(parseFloat(v.replace(/\.(?=\d{3}\b)/g,'').replace(',','.'))||null)):v})});
   render();toast('Incollate '+righe.length+' righe')});
-document.addEventListener('change',e=>{const id=e.target.id;if(['fR','fS','fZ'].includes(id)){S[id]=e.target.value;upd()}else if(id==='rpP'){S.repPr=e.target.value;render()}else if(id==='lT'){$('#lE').hidden=$('#lMis').hidden=e.target.value!=='format'}else if(id==='ptF'){S.ptF=e.target.value;S.puntiD=null;render()}else if(id==='clS'){S.clS=e.target.value;render()}else if(id==='clF'){S.rep=e.target.value;S.repPr='';render()}});
+document.addEventListener('change',e=>{const f=e.target.closest('.flt');
+  if(f){pvFiltro()[f.dataset.f]=f.value;render();return}
+  const id=e.target.id;if(['fR','fS','fZ'].includes(id)){S[id]=e.target.value;upd()}else if(id==='rpP'){S.repPr=e.target.value;render()}else if(id==='lT'){$('#lE').hidden=$('#lMis').hidden=e.target.value!=='format'}else if(id==='ptF'){S.ptF=e.target.value;S.puntiD=null;render()}else if(id==='clS'){S.clS=e.target.value;render()}else if(id==='clF'){S.rep=e.target.value;S.repPr='';render()}});
 window.addEventListener('hashchange',render);
 
 /* ---------- dati (API del sito) ---------- */
