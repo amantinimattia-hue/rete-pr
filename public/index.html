@@ -78,10 +78,11 @@ label>input,label>select,label>textarea{margin-top:3px;color:var(--ink)}
 .flt{font:inherit;font-size:12.5px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:3px 5px;width:100%;min-width:60px}
 .flt:focus{outline:none;border-color:var(--acc)}
 /* tavolo diviso fra due PR: le righe stanno dentro la stessa cornice */
-.fitta tr.cop td{background:color-mix(in srgb,var(--acc) 7%,transparent);border-left:3px solid var(--ink)}
-.fitta tr.cop td:last-child{border-right:3px solid var(--ink)}
-.fitta tr.cop-su td{border-top:3px solid var(--ink)}
-.fitta tr.cop-giu td{border-bottom:3px solid var(--ink)}
+.fitta tr.cop td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.fitta tr.cop td:first-child{border-left:1.5px solid var(--ink)}
+.fitta tr.cop td:last-child{border-right:1.5px solid var(--ink)}
+.fitta tr.cop-su td{border-top:1.5px solid var(--ink)}
+.fitta tr.cop-giu td{border-bottom:1.5px solid var(--ink)}
 .fitta th,.fitta td{padding:3px 5px}
 .fitta .cel{width:100%;min-width:52px;font:inherit;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 5px}
 .fitta .cel:hover{border-color:var(--line)}
