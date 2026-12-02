@@ -49,3 +49,26 @@ CREATE TABLE IF NOT EXISTS link (
   uso TEXT,            -- ultimo accesso
   n INTEGER NOT NULL DEFAULT 0
 );
+
+-- Previsioni e tavoli delle serate: una sezione che vede solo l'amministratore,
+-- scritta a mano come il foglio di calcolo da cui arriva.
+CREATE TABLE IF NOT EXISTS prev_serate (
+  id TEXT PRIMARY KEY,
+  titolo TEXT NOT NULL,
+  data TEXT,
+  note TEXT,
+  creato TEXT,
+  aggiornato TEXT
+);
+CREATE TABLE IF NOT EXISTS prev_ris (   -- blocco RISULTATI: nome, previsione, reale
+  serata_id TEXT NOT NULL,
+  ord INTEGER NOT NULL,
+  nome TEXT, prev REAL, reale REAL,
+  PRIMARY KEY (serata_id, ord)
+);
+CREATE TABLE IF NOT EXISTS prev_tav (   -- blocco TAVOLI: chi l'ha portato, gruppo, posizione, persone stimate, prezzo
+  serata_id TEXT NOT NULL,
+  ord INTEGER NOT NULL,
+  pr TEXT, nome TEXT, posizione TEXT, px REAL, prezzo REAL,
+  PRIMARY KEY (serata_id, ord)
+);

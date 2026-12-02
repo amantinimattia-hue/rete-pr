@@ -57,6 +57,8 @@ const euroCent = v => { const n = parseFloat(String(v ?? '').replace(/\./g, '').
 const misura = v => v === 'incasso' ? 'incasso' : 'persone';
 const etaMin = v => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 6 && n <= 99 ? n : null; };
 const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return Number.isFinite(n) ? n : null; };
+const data = v => /^\d{4}-\d{2}-\d{2}$/.test(txt(v, 10)) ? txt(v, 10) : null;
 // Token del link personale: lungo e casuale, perché il link vale da solo come chiave d'accesso.
 const nuovoToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => 'abcdefghijkmnopqrstuvwxyz23456789'[b % 33]).join('');
 const txt = (v, n = 200) => (v == null ? '' : String(v)).trim().slice(0, n);
@@ -283,6 +285,54 @@ async function api(req, env, me, path) {
         if (b >= 1 || t >= 1 || e > 0) st.push(env.DB.prepare('INSERT INTO risultati (serata_id,persona_id,b,t,e) VALUES (?,?,?,?,?)').bind(sid, txt(pid, 40), b, t, e));
       }
       await env.DB.batch(st); return json({ ok: true, id: sid });
+    }
+  }
+
+  // Previsioni e tavoli: sezione riservata a chi amministra, mai raggiungibile dai link.
+  if (seg[0] === 'prev') {
+    if (!admin) return err('Sezione riservata', 403);
+    const sid = seg[1] || null;
+
+    if (m === 'GET' && !sid) {
+      const serate = (await env.DB.prepare('SELECT * FROM prev_serate ORDER BY COALESCE(data,\'\') DESC, titolo').all()).results;
+      return json({ serate });
+    }
+    if (m === 'GET' && sid) {
+      const [ris, tav] = await Promise.all([
+        env.DB.prepare('SELECT * FROM prev_ris WHERE serata_id=? ORDER BY ord').bind(sid).all(),
+        env.DB.prepare('SELECT * FROM prev_tav WHERE serata_id=? ORDER BY ord').bind(sid).all()]);
+      return json({ ris: ris.results, tav: tav.results });
+    }
+    if (m === 'POST' && !sid) { // nuova serata
+      const t = txt(body.titolo, 80); if (!t) return err('Serve un titolo.');
+      const id = uid(), ora = new Date().toISOString();
+      await env.DB.prepare('INSERT INTO prev_serate (id,titolo,data,note,creato,aggiornato) VALUES (?,?,?,?,?,?)')
+        .bind(id, t, data(body.data), txt(body.note, 500), ora, ora).run();
+      return json({ ok: true, id });
+    }
+    if (m === 'PUT' && sid) {
+      const t = txt(body.titolo, 80); if (!t) return err('Serve un titolo.');
+      const ora = new Date().toISOString();
+      const righe = [
+        env.DB.prepare('UPDATE prev_serate SET titolo=?,data=?,note=?,aggiornato=? WHERE id=?')
+          .bind(t, data(body.data), txt(body.note, 500), ora, sid),
+        env.DB.prepare('DELETE FROM prev_ris WHERE serata_id=?').bind(sid),
+        env.DB.prepare('DELETE FROM prev_tav WHERE serata_id=?').bind(sid)];
+      (body.ris || []).slice(0, 200).forEach((r, i) => righe.push(
+        env.DB.prepare('INSERT INTO prev_ris (serata_id,ord,nome,prev,reale) VALUES (?,?,?,?,?)')
+          .bind(sid, i, txt(r.nome, 80), num(r.prev), num(r.reale))));
+      (body.tav || []).slice(0, 200).forEach((r, i) => righe.push(
+        env.DB.prepare('INSERT INTO prev_tav (serata_id,ord,pr,nome,posizione,px,prezzo) VALUES (?,?,?,?,?,?,?)')
+          .bind(sid, i, txt(r.pr, 80), txt(r.nome, 120), txt(r.posizione, 80), num(r.px), num(r.prezzo))));
+      await env.DB.batch(righe);
+      return json({ ok: true });
+    }
+    if (m === 'DELETE' && sid) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM prev_ris WHERE serata_id=?').bind(sid),
+        env.DB.prepare('DELETE FROM prev_tav WHERE serata_id=?').bind(sid),
+        env.DB.prepare('DELETE FROM prev_serate WHERE id=?').bind(sid)]);
+      return json({ ok: true });
     }
   }
 

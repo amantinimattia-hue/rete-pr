@@ -73,6 +73,15 @@ textarea{min-height:90px}
 label{display:block;font-size:12.5px;color:var(--mute);font-weight:600}
 label>input,label>select,label>textarea{margin-top:3px;color:var(--ink)}
 .filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto;gap:8px;margin:0 0 8px;align-items:end}
+.fitta{font-size:13.5px}
+.fitta th,.fitta td{padding:3px 5px}
+.fitta .cel{width:100%;min-width:52px;font:inherit;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 5px}
+.fitta .cel:hover{border-color:var(--line)}
+.fitta .cel:focus{outline:none;border-color:var(--acc);background:var(--bg)}
+.fitta .cel[type=number]{text-align:right}
+.fitta tfoot th{position:sticky;bottom:0;background:var(--panel);font-weight:800;border-top:2px solid var(--line)}
+.x{background:none;border:0;color:var(--grey);font-size:17px;line-height:1;padding:0 5px;cursor:pointer;min-height:0}
+.x:hover{color:var(--acct)}
 .tbl{max-height:68vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .tbl.s{max-height:380px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -139,6 +148,7 @@ details>summary{cursor:pointer}
     <a href="#serate" data-v="serate" data-adm="1">Serate</a>
     <a href="#report" data-v="report">Report</a>
     <a href="#punti" data-v="punti">Punti</a>
+    <a href="#previsioni" data-v="previsioni" data-adm="1">Previsioni</a>
     <a href="#accessi" data-v="accessi" data-adm="1">Accessi</a>
   </nav>
 </div></header>
@@ -189,7 +199,7 @@ const vend=(id,ser)=>ser.reduce((a,s)=>add(a,R(s,id)),{b:0,t:0});
 const team=(id,ser)=>{const a=vend(id,ser);for(const c of figli(id))add(a,team(c.id,ser));return a};
 const sumSer=s=>Object.keys(s.ris||{}).reduce((a,id)=>add(a,R(s,id)),{b:0,t:0,e:0});
 const BT=v=>`<b>${v.b}</b> bigl. · <b>${v.t}</b> tav.${v.e?` · <b>${eur(v.e)}</b>`:''}`;
-const view=()=>{const h=location.hash.slice(1);return h.startsWith('persona-')?'persona':['archivio','struttura','serate','report','punti','accessi'].includes(h)?h:'archivio'};
+const view=()=>{const h=location.hash.slice(1);return h.startsWith('persona-')?'persona':['archivio','struttura','serate','report','punti','previsioni','accessi'].includes(h)?h:'archivio'};
 
 /* ---------- grafici ---------- */
 const bars=(rows)=>{if(!rows.length)return '<p class="empty">Nessun dato</p>';const m=Math.max(...rows.map(r=>r[1]),1);
@@ -396,6 +406,99 @@ function vPunti(){const ad=S.me.ruolo==='admin',k=S.ptT||'pr',imp=S.imp||{stagio
   <label style="display:flex;gap:6px;align-items:center">Serate <select id="ptF" style="width:auto"><option value="">Tutte</option>${loc.length?`<optgroup label="Locali">${loc.map(l=>`<option value="${l.id}" ${S.ptF===l.id?'selected':''}>${esc(l.nome)}</option>`).join('')}</optgroup>`:''}${fm.length?`<optgroup label="Format">${fm.map(l=>`<option value="${l.id}" ${S.ptF===l.id?'selected':''}>${esc(l.nome)}</option>`).join('')}</optgroup>`:''}</select></label></div>
   ${corpo}`}
 
+/* ---------- previsioni e tavoli (solo amministratore) ----------
+   Ricalca il foglio delle serate: a sinistra previsione e reale per nome,
+   a destra i tavoli con posizione, persone stimate e prezzo. */
+const n2=v=>v==null||v===''?'':(Math.round(v*10)/10).toLocaleString('it-IT');
+const eurP=v=>eur(Math.round((v||0)*100)); // qui i prezzi si scrivono in euro, non in centesimi
+function vPrev(){
+  if(!S.prevL){S.prevL=1;caricaPrev()}
+  const l=S.prevS||[];
+  if(S.prevApri){const sr=l.find(x=>x.id===S.prevApri);if(sr)return vPrevUna(sr)}
+  return `<div class="top"><div class="sp"><h2>Previsioni e tavoli</h2>
+    <p class="sub">Una scheda per serata, come il foglio: a sinistra la previsione accanto al risultato reale, a destra i tavoli con posizione, persone stimate e prezzo. Questa sezione la vedi solo tu: non compare ai capi staff né nei loro link.</p></div>
+    <button class="pri" id="pvN">Nuova serata</button></div>
+  ${S.prevErr?`<p class="msg">${esc(S.prevErr)}</p>`:''}
+  <div class="tbl"><table class="stack"><thead><tr><th>Serata</th><th class="n">Previsti</th><th class="n">Reali</th><th class="n">Scarto</th><th class="n">Tavoli</th><th class="n">Px stimati</th><th></th></tr></thead><tbody>
+  ${l.length?l.map(x=>{const d=x.tot||{};const sc=(d.reale||0)-(d.prev||0);
+    return `<tr><td><button class="link" data-pv="${x.id}">${esc(x.titolo)}</button>${x.data?`<span class="note i">${fmtD(x.data)}</span>`:''}</td>
+    <td class="n">${n2(d.prev)}</td><td class="n">${n2(d.reale)}</td>
+    <td class="n">${d.reale||d.prev?`<b style="color:${sc>=0?'var(--f16)':'var(--acct)'}">${sc>0?'+':''}${n2(sc)}</b>`:''}</td>
+    <td class="n">${d.ntav||''}</td><td class="n">${n2(d.px)}</td>
+    <td class="n"><button class="danger" data-pvx="${x.id}">Elimina</button></td></tr>`}).join('')
+   :'<tr><td colspan="7"><p class="empty">Nessuna serata. Creane una, oppure incollaci dentro un foglio.</p></td></tr>'}</tbody></table></div>`}
+
+function pvCalc(){const R=S.prevR||[],T=S.prevT||[];
+  const sp=R.reduce((a,x)=>a+(+x.prev||0),0),sr2=R.reduce((a,x)=>a+(+x.reale||0),0);
+  const perPr={};for(const x of T){const k=(x.pr||'').trim().toUpperCase();if(!k)continue;
+    perPr[k]=perPr[k]||{n:0,px:0,inc:0};perPr[k].n++;perPr[k].px+=+x.px||0;perPr[k].inc+=(+x.px||0)*(+x.prezzo||0)}
+  const cent=R.filter(x=>+x.prev>0&&+x.reale>0);
+  return {R,T,sp,sr2,sc:sr2-sp,
+    px:T.reduce((a,x)=>a+(+x.px||0),0), inc:T.reduce((a,x)=>a+(+x.px||0)*(+x.prezzo||0),0),
+    ntav:T.filter(x=>(x.nome||'').trim()||(x.pr||'').trim()).length, perPr,
+    cc:cent.length?Math.round(cent.filter(x=>+x.reale>=+x.prev).length/cent.length*100):null}}
+const pvKpi=c=>`<div class="kpi"><b>${n2(c.sp)}</b><span>previsti</span></div>
+    <div class="kpi"><b>${n2(c.sr2)}</b><span>reali</span></div>
+    <div class="kpi"><b style="color:${c.sc>=0?'var(--f16)':'var(--acct)'}">${c.sc>0?'+':''}${n2(c.sc)}</b><span>scarto</span></div>
+    <div class="kpi"><b>${c.cc==null?'–':c.cc+'%'}</b><span>previsioni centrate</span></div>
+    <div class="kpi"><b>${c.ntav}</b><span>tavoli</span></div>
+    <div class="kpi"><b>${n2(c.px)}</b><span>px stimati</span></div>
+    ${c.inc?`<div class="kpi"><b>${eurP(c.inc)}</b><span>incasso stimato</span></div>`:''}`;
+// Mentre si scrive nelle celle i conti si rifanno da soli, senza ridisegnare la tabella
+// (altrimenti si perderebbe il punto in cui si sta scrivendo).
+function pvAgg(){const c=pvCalc(),k=$('.kpis');if(!k)return;
+  k.innerHTML=pvKpi(c);
+  const f1=$('#pvFr'),f2=$('#pvFt');
+  if(f1)f1.innerHTML=`<th>Totale</th><th class="n">${n2(c.sp)}</th><th class="n">${n2(c.sr2)}</th><th class="n">${c.sc>0?'+':''}${n2(c.sc)}</th><th></th>`;
+  if(f2)f2.innerHTML=`<th>Totale</th><th>${c.ntav} tavoli</th><th></th><th class="n">${n2(c.px)}</th><th class="n">${c.inc?eurP(c.inc):''}</th><th></th>`;
+  document.querySelectorAll('[data-sc]').forEach(e=>{const x=c.R[+e.dataset.sc];if(!x)return;
+    const d=(+x.reale||0)-(+x.prev||0);
+    e.innerHTML=x.prev||x.reale?`<span style="color:${d>=0?'var(--f16)':'var(--acct)'}">${d>0?'+':''}${n2(d)}</span>`:''})}
+
+function vPrevUna(sr){
+  const c=pvCalc(),{R,T,sp,sr2,sc,px,inc,ntav,perPr,cc}=c;
+  const cella=(b,i,k,tipo,ph)=>`<input class="cel" data-b="${b}" data-i="${i}" data-k="${k}" type="${tipo}" ${tipo==='number'?'step="any" inputmode="decimal"':''} value="${esc((b==='r'?R:T)[i][k]??'')}" placeholder="${ph||''}">`;
+  return `<div class="top"><div class="sp"><button class="link" id="pvB">‹ Tutte le serate</button>
+    <h2 style="margin-top:4px"><input id="pvT" value="${esc(sr.titolo)}" style="font:inherit;border:0;background:none;padding:0;width:auto;min-width:16ch"></h2></div>
+    <label style="align-self:flex-end">Data<input id="pvD" type="date" value="${esc(sr.data||'')}"></label>
+    <button class="pri" id="pvS" style="align-self:flex-end">Salva</button></div>
+  <p class="msg" id="pvM"></p>
+  <div class="kpis">${pvKpi(c)}</div>
+  <div class="grid2" style="align-items:start">
+    <div class="card"><h3>Risultati</h3>
+      <div class="tbl"><table class="fitta"><thead><tr><th>Nome</th><th class="n">Previsione</th><th class="n">Reale</th><th class="n">Scarto</th><th></th></tr></thead><tbody>
+      ${R.map((x,i)=>{const d=(+x.reale||0)-(+x.prev||0);
+        return `<tr><td>${cella('r',i,'nome','text','Nome')}</td><td>${cella('r',i,'prev','number')}</td><td>${cella('r',i,'reale','number')}</td>
+        <td class="n" data-sc="${i}">${x.prev||x.reale?`<span style="color:${d>=0?'var(--f16)':'var(--acct)'}">${d>0?'+':''}${n2(d)}</span>`:''}</td>
+        <td class="n"><button class="x" data-del="r:${i}" title="Togli la riga">×</button></td></tr>`}).join('')}
+      <tr><td colspan="5"><button data-add="r">+ Riga</button></td></tr></tbody>
+      <tfoot><tr id="pvFr"><th>Totale</th><th class="n">${n2(sp)}</th><th class="n">${n2(sr2)}</th><th class="n">${sc>0?'+':''}${n2(sc)}</th><th></th></tr></tfoot></table></div></div>
+    <div class="card"><h3>Tavoli</h3>
+      <div class="tbl"><table class="fitta"><thead><tr><th>PR</th><th>Nome</th><th>Posizione</th><th class="n">Px</th><th class="n">Prezzo</th><th></th></tr></thead><tbody>
+      ${T.map((x,i)=>`<tr><td>${cella('t',i,'pr','text','PR')}</td><td>${cella('t',i,'nome','text','Gruppo')}</td><td>${cella('t',i,'posizione','text','Sala')}</td>
+        <td>${cella('t',i,'px','number')}</td><td>${cella('t',i,'prezzo','number')}</td>
+        <td class="n"><button class="x" data-del="t:${i}" title="Togli la riga">×</button></td></tr>`).join('')}
+      <tr><td colspan="6"><button data-add="t">+ Riga</button></td></tr></tbody>
+      <tfoot><tr id="pvFt"><th>Totale</th><th>${ntav} tavoli</th><th></th><th class="n">${n2(px)}</th><th class="n">${inc?eurP(inc):''}</th><th></th></tr></tfoot></table></div>
+      ${Object.keys(perPr).length?`<h3 style="margin-top:14px">Tavoli per PR</h3>
+      <div class="tbl"><table class="fitta"><thead><tr><th>PR</th><th class="n">Tavoli</th><th class="n">Px stimati</th>${inc?'<th class="n">Incasso stimato</th>':''}</tr></thead><tbody>
+      ${Object.entries(perPr).sort((a,b)=>b[1].px-a[1].px||a[0].localeCompare(b[0],'it')).map(([k,v])=>
+        `<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${n2(v.px)}</td>${inc?`<td class="n">${v.inc?eurP(v.inc):''}</td>`:''}</tr>`).join('')}
+      </tbody></table></div>`:''}
+    </div>
+  </div>`}
+
+async function caricaPrev(){try{const d=await api('GET','/api/prev');S.prevS=d.serate;S.prevErr='';
+    await Promise.all(d.serate.map(async x=>{const r=await api('GET','/api/prev/'+x.id);
+      x.tot={prev:r.ris.reduce((a,y)=>a+(+y.prev||0),0),reale:r.ris.reduce((a,y)=>a+(+y.reale||0),0),
+             px:r.tav.reduce((a,y)=>a+(+y.px||0),0),ntav:r.tav.filter(y=>(y.nome||'').trim()||(y.pr||'').trim()).length}}));
+  }catch(e){S.prevErr=e.message}
+  if(view()==='previsioni')render()}
+async function apriPrev(id){try{const d=await api('GET','/api/prev/'+id);
+    S.prevR=d.ris.length?d.ris:[{nome:'',prev:null,reale:null}];
+    S.prevT=d.tav.length?d.tav:[{pr:'',nome:'',posizione:'',px:null,prezzo:null}];
+    S.prevApri=id;render()}catch(e){toast(e.message)}}
+
 /* ---------- accessi ---------- */
 function vAccessi(){const st=S.pr.filter(p=>p.ruolo==='staff').sort(sortNome);
   return `<div class="top"><div class="sp"><h2>Accessi</h2><p class="sub">Chi può entrare nel sito. Ogni capo staff vede e modifica solo il proprio ramo; gli amministratori si impostano nella variabile ADMIN_EMAILS del Worker.</p></div></div>
@@ -422,9 +525,9 @@ function render(){const v=view();for(const a of document.querySelectorAll('#nav 
   const ad=S.me.ruolo==='admin';for(const a of document.querySelectorAll('#nav a[data-adm]'))a.hidden=!ad;
   $('#inst').hidden=!S.inst;
   $('#who').innerHTML=`${esc(S.me.email)}${ad?' · amministratore':' · capo staff'} · <a href="/cdn-cgi/access/logout">Esci</a>`;
-  if(!ad&&(v==='serate'||v==='accessi')){location.hash='archivio';return}
+  if(!ad&&(v==='serate'||v==='accessi'||v==='previsioni')){location.hash='archivio';return}
   const fo=document.activeElement,fid=fo&&fo.id&&$('#main').contains(fo)?fo.id:null,sel=fid&&fo.selectionStart!=null?[fo.selectionStart,fo.selectionEnd]:null;
-  S.charts={};$('#main').innerHTML=({archivio:vArchivio,struttura:vStruttura,serate:vSerate,report:vReport,persona:vPersona,punti:vPunti,accessi:vAccessi})[v]();draw();if(v==='archivio')upd();
+  S.charts={};$('#main').innerHTML=({archivio:vArchivio,struttura:vStruttura,serate:vSerate,report:vReport,persona:vPersona,punti:vPunti,previsioni:vPrev,accessi:vAccessi})[v]();draw();if(v==='archivio')upd();
   for(const e of document.querySelectorAll('#main .kpi>b')){const n=e.textContent.trim().length;e.className=n>8?'s':n>5?'m':''}
   if(fid){const e=document.getElementById(fid);if(e){e.focus();if(sel&&e.setSelectionRange)try{e.setSelectionRange(...sel)}catch(_){}}}}
 
@@ -545,6 +648,20 @@ document.addEventListener('click',async e=>{const th=e.target.closest('th[data-s
   else if(t.id==='aA'){const em=$('#aE').value.trim(),pid=$('#aP').value;if(!em||!pid){$('#aM').textContent='Scrivi l\'email e scegli il capo staff.';return}
     t.disabled=true;try{await api('POST','/api/utenti',{email:em,persona_id:pid});toast('Accesso abilitato');await load()}catch(er){$('#aM').textContent=er.message;t.disabled=false}}
   else if(d.du){if(!t.dataset.c){t.dataset.c=1;t.textContent='Conferma';return}try{await api('DELETE','/api/utenti/'+encodeURIComponent(d.du));toast('Accesso tolto');await load()}catch(er){toast(er.message)}}
+  else if(d.pv){apriPrev(d.pv)}
+  else if(d.pvx){if(!t.dataset.c){t.dataset.c=1;t.textContent='Conferma';return}
+    t.disabled=true;try{await api('DELETE','/api/prev/'+d.pvx);toast('Serata eliminata');S.prevApri=null;await caricaPrev()}catch(er){toast(er.message);t.disabled=false}}
+  else if(d.add){const b=d.add;if(b==='r')S.prevR.push({nome:'',prev:null,reale:null});else S.prevT.push({pr:'',nome:'',posizione:'',px:null,prezzo:null});render();
+    const c=document.querySelectorAll(`.cel[data-b="${b}"]`);if(c.length)c[c.length-(b==='r'?3:5)].focus()}
+  else if(d.del){const [b,i]=d.del.split(':');const L=b==='r'?S.prevR:S.prevT;L.splice(+i,1);
+    if(!L.length)L.push(b==='r'?{nome:'',prev:null,reale:null}:{pr:'',nome:'',posizione:'',px:null,prezzo:null});render()}
+  else if(t.id==='pvB'){S.prevApri=null;caricaPrev();render()}
+  else if(t.id==='pvN'){const ti=prompt('Titolo della serata (es. INDIE 25 LUGLIO)');if(!ti)return;
+    try{const r=await api('POST','/api/prev',{titolo:ti});await caricaPrev();apriPrev(r.id)}catch(er){toast(er.message)}}
+  else if(t.id==='pvS'){t.disabled=true;
+    try{await api('PUT','/api/prev/'+S.prevApri,{titolo:$('#pvT').value,data:$('#pvD').value,ris:S.prevR,tav:S.prevT});
+      const sr=S.prevS.find(x=>x.id===S.prevApri);if(sr){sr.titolo=$('#pvT').value.trim();sr.data=$('#pvD').value}
+      toast('Salvato');render()}catch(er){$('#pvM').textContent=er.message;t.disabled=false}}
   else if(d.cp){const i=$('#L'+d.cp);if(i){i.select();try{await navigator.clipboard.writeText(i.value)}catch(_){document.execCommand('copy')}toast('Link copiato')}}
   else if(d.rg){const nuovo=!(S.link||[]).some(l=>l.persona_id===d.rg);
     if(!nuovo&&!t.dataset.c){t.dataset.c=1;t.textContent='Conferma';return}
@@ -562,6 +679,24 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')chiudi()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').classList.contains('on'))chiudi()});
 const upd=()=>{$('#tb').innerHTML=righe();const c=$('#cnt');if(c)c.textContent=`${filtrati().length} di ${S.pr.length} persone`};
 document.addEventListener('input',e=>{const id=e.target.id;if(id==='q'){S.q=e.target.value;upd()}});
+// Le celle tengono i valori in memoria: si salva tutto insieme col pulsante Salva.
+document.addEventListener('input',e=>{const c=e.target.closest('.cel');if(!c)return;
+  const L=c.dataset.b==='r'?S.prevR:S.prevT,k=c.dataset.k,v=c.value;
+  L[+c.dataset.i][k]=c.type==='number'?(v===''?null:parseFloat(v.replace(',','.'))):v;pvAgg()});
+// Incollando più celle da un foglio di calcolo, le righe si riempiono da sole.
+document.addEventListener('paste',e=>{const c=e.target.closest&&e.target.closest('.cel');if(!c)return;
+  const t=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(t))return;
+  e.preventDefault();
+  const b=c.dataset.b,L=b==='r'?S.prevR:S.prevT,cols=b==='r'?['nome','prev','reale']:['pr','nome','posizione','px','prezzo'];
+  const c0=cols.indexOf(c.dataset.k),r0=+c.dataset.i;
+  const righe=t.replace(/\r/g,'').split('\n');while(righe.length&&!righe[righe.length-1].trim())righe.pop();
+  righe.forEach((riga,ri)=>{
+    const i=r0+ri;while(L.length<=i)L.push(b==='r'?{nome:'',prev:null,reale:null}:{pr:'',nome:'',posizione:'',px:null,prezzo:null});
+    riga.split('\t').forEach((val,ci)=>{const k=cols[c0+ci];if(!k)return;
+      const nm=['prev','reale','px','prezzo'].includes(k);
+      const v=val.trim().replace(/^€\s*/,'');
+      L[i][k]=nm?(v===''?null:(parseFloat(v.replace(/\.(?=\d{3}\b)/g,'').replace(',','.'))||null)):v})});
+  render();toast('Incollate '+righe.length+' righe')});
 document.addEventListener('change',e=>{const id=e.target.id;if(['fR','fS','fZ'].includes(id)){S[id]=e.target.value;upd()}else if(id==='rpP'){S.repPr=e.target.value;render()}else if(id==='lT'){$('#lE').hidden=$('#lMis').hidden=e.target.value!=='format'}else if(id==='ptF'){S.ptF=e.target.value;S.puntiD=null;render()}else if(id==='clS'){S.clS=e.target.value;render()}else if(id==='clF'){S.rep=e.target.value;S.repPr='';render()}});
 window.addEventListener('hashchange',render);
 
